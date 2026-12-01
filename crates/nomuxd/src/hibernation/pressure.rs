@@ -17,6 +17,10 @@ use super::policy::Pressure;
 /// The pressure that wakes the daemon: processes waited for memory 10 % of
 /// the time. Then the host reclaims memory and starts to slow down, before
 /// it swaps a large part of the memory of a process.
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(dead_code, reason = "only Linux has pressure reports: issue #100")
+)]
 pub(crate) const PRESSURE: Pressure = Pressure {
     stall: std::time::Duration::from_millis(200),
     window: std::time::Duration::from_secs(2),
