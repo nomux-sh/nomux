@@ -24,9 +24,10 @@ const OLD: &str = "*";
 const NAME: usize = 0;
 const BRANCH: usize = 1;
 const TOOL: usize = 2;
-const BUILD: usize = 5;
-const AGE: usize = 6;
-const REASON: usize = 7;
+const CHANGES: usize = 4;
+const BUILD: usize = 6;
+const AGE: usize = 7;
+const REASON: usize = 8;
 
 pub(super) fn report(listing: &WorktreeListing, width: Option<usize>) -> String {
     if listing.projects.is_empty() {
@@ -34,10 +35,10 @@ pub(super) fn report(listing: &WorktreeListing, width: Option<usize>) -> String 
     }
     let now = now_ms();
     let mut table = Table::new(&[
-        "WORKTREE", "BRANCH", "TOOL", "STATE", "SIZE", "BUILD", "AGE", "REASON",
+        "WORKTREE", "BRANCH", "TOOL", "STATE", "CHANGES", "SIZE", "BUILD", "AGE", "REASON",
     ])
     .shorten(&[BRANCH, NAME, REASON])
-    .omit(&[TOOL, BUILD, AGE]);
+    .omit(&[TOOL, BUILD, AGE, CHANGES]);
     let mut notes = Vec::new();
     for project in &listing.projects {
         let name = path_of(&listing.workspace.tree, &project.project_id);
@@ -87,6 +88,11 @@ fn worktree_row(worktree: &Worktree, now: u64) -> Vec<Cell> {
         Cell::new(worktree.branch.as_deref().unwrap_or(NONE)),
         Cell::new(worktree.tool.as_deref().unwrap_or(NONE)),
         Cell::new(state_name(worktree.state)),
+        Cell::new(
+            worktree
+                .changed_files
+                .map_or_else(|| NONE.to_owned(), |count| count.to_string()),
+        ),
         Cell::new(size_cell(size, |size| size.total_bytes)),
         Cell::new(size_cell(size, |size| size.build_output_bytes)),
         Cell::new(
@@ -285,6 +291,7 @@ mod tests {
             tool: Some("claude-code".to_owned()),
             mark: Mark::None,
             trash_id: None,
+            changed_files: Some(3),
         }
     }
 
@@ -372,6 +379,8 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert!(lines[0].starts_with("WORKTREE"), "{text}");
         assert!(lines[0].ends_with("REASON"), "{text}");
+        assert!(lines[0].contains("CHANGES"), "{text}");
+        assert!(lines[1..].iter().any(|line| line.contains(" 3 ")), "{text}");
         assert!(text.contains("yes: merged (upstream gone)"), "{text}");
         assert!(text.contains("no: unpushed 2"), "{text}");
         assert!(

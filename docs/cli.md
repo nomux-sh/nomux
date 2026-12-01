@@ -549,7 +549,7 @@ These commands change and list the workspace tree of the host: the Groups and th
 `worktree ls <node>` lists the worktrees of one Project, `worktree ls --all` of each Project. Without both, on the local host, the Project of the current directory, or else of the main worktree of its git repository: a linked worktree can be outside the directory of its Project. With `--host`, a Project or `--all` is necessary. [worktrees.md](worktrees.md) has the model, the rules and how the daemon finds each fact. The git facts come from the git extension `nomux.git`: without it, or without an approval of the directory of the Project, the Project has no rows and a line below the table says what to do.
 
 - The command only reads. It changes no file of a repository. The daemon and the git extension run no `git` command; only the CLI without a Project runs `git rev-parse --git-common-dir` to find the main worktree.
-- The table has a row for each Project and below it, indented, a row for each worktree: `WORKTREE` (the last part of its directory), `BRANCH` (`-` for a detached `HEAD`), `STATE` (`active`, `finished`, `stale` or `idle`), `SIZE` and `BUILD` (the size and the part in build output, with one letter for the unit: `K`, `M`, `G`, `T`), `AGE` (the time since the last activity) and `REASON`: `yes:` and the merge rule, or `no:` and the first reason why a removal of the directory is refused, for example `no: unpushed 2` or `no: ignored files (.env)`.
+- The table has a row for each Project and below it, indented, a row for each worktree: `WORKTREE` (the last part of its directory), `BRANCH` (`-` for a detached `HEAD`), `STATE` (`active`, `finished`, `stale` or `idle`), `CHANGES` (the number of changed files, `-` when it is not known), `SIZE` and `BUILD` (the size and the part in build output, with one letter for the unit: `K`, `M`, `G`, `T`), `AGE` (the time since the last activity) and `REASON`: `yes:` and the merge rule, or `no:` and the first reason why a removal of the directory is refused, for example `no: unpushed 2` or `no: ignored files (.env)`.
 - A size that the daemon did not measure yet is `?`, and an old size has `*` after it. The daemon measures them in the background; `--wait` waits until each size is measured.
 - `TOOL` is the agent tool that probably made the worktree (`claude-code`, `codex`, `cursor`, `orca`), from its directory, or `-`.
 - On a terminal, the table fits its width: `BRANCH`, `WORKTREE` and `REASON` lose their end, then `TOOL`, `BUILD` and `AGE` go away.
@@ -1197,6 +1197,7 @@ A node has these fields:
 | `worktrees[].tool` | string or `null` | The agent tool that probably made the worktree |
 | `worktrees[].mark` | string or `null` | `done` or `keep` |
 | `worktrees[].trash_id` | string or `null` | The identifier of the trash entry when the worktree is in the trash place |
+| `worktrees[].changed_files` | number or `null` | The number of changed files: 0 for a worktree without changes, `null` when the git facts are not known |
 
 The refusals also have `kept`, `no-trash-place` and `in-trash`.
 

@@ -570,6 +570,7 @@ fn describe(
         tool: tools::tool_of(&facts.path).to_owned(),
         mark: mark.into(),
         trash_id: trash_id(&root, in_trash, judging),
+        changed_files: facts.changed_files.filter(|_| facts.error.is_empty()),
     };
     let detail = Detail {
         build_outputs: build_outputs.clone(),

@@ -1255,9 +1255,9 @@ dependencies = [
 
 [[package]]
 name = "nomux-proto"
-version = "0.15.0"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70c8874a0feb18a54ea7255dfe458878bbe66d6beff40c8153bdc42667656a2c"
+checksum = "772a5af8441ec1daa922e62225ab29d0c6170fb8113a4de17d65678731d8e88f"
 dependencies = [
  "prost",
 ]
