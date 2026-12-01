@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [git-cliff](https://git-cliff.org) writes this file from the commit subjects.
 To see the changes that are not in a version, run `git cliff --unreleased`.
 
+## [0.7.0] - 2026-12-01
+
+### Added
+
+- Probe a remote host and accept its host key by an explicit call
+- Show the number of changed files of a worktree
 ## [0.6.0] - 2026-12-01
 
 ### Added
