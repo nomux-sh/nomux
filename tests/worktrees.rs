@@ -72,15 +72,19 @@ fn facts(directories: &[PathBuf; 4]) -> WorktreeFactsResponse {
         worktrees: vec![
             WorktreeFacts {
                 is_main: true,
+                error: "e".to_owned(),
+                changed_files: Some(9),
                 ..worktree(main, "main")
             },
             WorktreeFacts {
                 merged_by: WorktreeMergedBy::Ancestor.into(),
+                changed_files: Some(0),
                 ignored_paths: vec!["target/".to_owned()],
                 ..worktree(merged, "merged")
             },
             WorktreeFacts {
                 ignored_paths: vec![".env".to_owned()],
+                changed_files: Some(3),
                 ..worktree(user, "user")
             },
             WorktreeFacts {
@@ -209,6 +213,7 @@ fn worktree_ls_shows_the_states_sizes_and_refusals_and_changes_no_file_of_the_re
     let merged = worktree(&listed, "acme-merged");
     assert_eq!(merged["state"], "finished");
     assert_eq!(merged["removable"], true);
+    assert_eq!(merged["changed_files"], 0);
     let size = &merged["size"];
     let total = size["total_bytes"].as_u64().expect("a measured size");
     // Two names of one file of 1 MiB: counted one time.
@@ -218,6 +223,7 @@ fn worktree_ls_shows_the_states_sizes_and_refusals_and_changes_no_file_of_the_re
     assert_eq!(size["is_old"], false);
     let user = worktree(&listed, "acme-user");
     assert_eq!(user["state"], "active");
+    assert_eq!(user["changed_files"], 3);
     assert_eq!(user["sessions"][0], session.as_str());
     assert_eq!(user["refusals"][0], "active-session");
     assert_eq!(user["ignored_user_paths"][0], ".env");
@@ -230,7 +236,9 @@ fn worktree_ls_shows_the_states_sizes_and_refusals_and_changes_no_file_of_the_re
     let gone = worktree(&listed, "acme-gone");
     assert_eq!(gone["refusals"][0], "directory-missing");
     assert_eq!(gone["size"], Value::Null);
-    assert_eq!(worktree(&listed, "acme")["refusals"][0], "main-worktree");
+    let main = worktree(&listed, "acme");
+    assert_eq!(main["refusals"][0], "main-worktree");
+    assert_eq!(main["changed_files"], Value::Null);
     assert!(text.contains("yes: merged"), "{text}");
     assert!(text.contains("no: session running"), "{text}");
     assert!(text.contains("4 worktrees"), "{text}");

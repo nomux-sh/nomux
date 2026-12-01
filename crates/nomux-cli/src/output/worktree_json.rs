@@ -84,6 +84,7 @@ struct WorktreeDocument<'a> {
     tool: Option<&'a str>,
     mark: Option<&'static str>,
     trash_id: Option<&'a str>,
+    changed_files: Option<u32>,
 }
 
 impl<'a> From<&'a Worktree> for WorktreeDocument<'a> {
@@ -117,6 +118,7 @@ impl<'a> From<&'a Worktree> for WorktreeDocument<'a> {
                 Mark::Keep => Some("keep"),
             },
             trash_id: worktree.trash_id.as_deref(),
+            changed_files: worktree.changed_files,
         }
     }
 }

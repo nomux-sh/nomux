@@ -71,6 +71,8 @@ pub struct Worktree {
     /// The identifier of the trash entry when the worktree is in the trash
     /// place.
     pub trash_id: Option<String>,
+    /// The number of changed files. `None` when the git facts are not known.
+    pub changed_files: Option<u32>,
 }
 
 /// A mark that the user set on a worktree.
@@ -282,6 +284,7 @@ impl From<wire::WorktreeInfo> for Worktree {
                 Ok(wire::WorktreeMark::Unspecified) | Err(_) => Mark::None,
             },
             trash_id: text(worktree.trash_id),
+            changed_files: worktree.changed_files,
         }
     }
 }
