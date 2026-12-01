@@ -38,7 +38,7 @@ pub mod runtime_directory;
 mod version;
 pub mod workspace_tree;
 
-pub use companion_binary::companion_binary;
+pub use companion_binary::{companion_binary, installed_companion};
 pub use data_directory::data_directory;
 pub use program_path::program_in_path;
 pub use version::version_only_main;

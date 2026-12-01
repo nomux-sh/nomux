@@ -92,6 +92,10 @@ name = "sandbox"
 path = "sandbox.rs"
 
 [[test]]
+name = "session_path"
+path = "session_path.rs"
+
+[[test]]
 name = "adapters"
 path = "adapters.rs"
 

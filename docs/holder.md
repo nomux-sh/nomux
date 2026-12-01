@@ -47,7 +47,7 @@ The command gets the environment of the holder with the changes of "Environment 
 
 ### Environment of the command
 
-The holder changes the environment of the command with the rule of [daemon.md](daemon.md#environment-of-a-session): it sets `TERM=xterm-256color` and `COLORTERM=truecolor`, a character set of UTF-8 if it has no locale, and removes `COLUMNS`, `LINES`, `TERM_PROGRAM` and `TERM_PROGRAM_VERSION`. It also adds three variables of the session. A program in the session uses them to tell the daemon which session it is in, for example `nomux status set` ([status.md](status.md#self-report-and-the-token)).
+The holder changes the environment of the command with the rule of [daemon.md](daemon.md#environment-of-a-session): it sets `TERM=xterm-256color` and `COLORTERM=truecolor`, a character set of UTF-8 if it has no locale, and removes `COLUMNS`, `LINES`, `TERM_PROGRAM` and `TERM_PROGRAM_VERSION`. It also adds three variables of the session, and the `nomux` program of its installation. A program in the session uses them to tell the daemon which session it is in, for example `nomux status set` ([status.md](status.md#self-report-and-the-token)).
 
 | Variable | Value |
 |---|---|
@@ -55,6 +55,7 @@ The holder changes the environment of the command with the rule of [daemon.md](d
 | `NOMUX_SOCK` | The socket of the daemon: `nomuxd.sock` in the runtime directory of the holder |
 | `NOMUX_TOKEN` | The token of this start of the holder: 32 lower-case hexadecimal characters, from 128 random bits of the operating system (`getrandom`). The daemon makes it and gives it to the holder in the variable `NOMUX_HOLDER_TOKEN`. A holder without that variable makes the token itself |
 
+- **The `nomux` program.** A program in the session, for example the hook of an agent tool, runs `nomux status set` and must find `nomux`. If the installation of the holder has a `nomux` file in the directory of the holder, the holder sets `NOMUX_BIN` to the full path of that file. If no `nomux` is in the `PATH` of the holder, it also adds that directory at the end of `PATH`. Thus an installed `nomux` of the user stays the first, and a host with only the desktop app has a `nomux`. A holder without such a file changes neither variable. A pooled holder and a sandboxed session get the same rule. A sandbox already lets the command read and run the directory of the binaries of the daemon, which is the directory of the holder: [sandbox.md](sandbox.md#built-in-profiles).
 - Each start of a holder has a new token. Thus a restore of a session gives it a new token, and the token of the earlier process proves nothing.
 - The daemon keeps the token before the holder starts. Thus the daemon accepts a request of the command from its first instruction, before the daemon has a connection to the holder. The command does not get `NOMUX_HOLDER_TOKEN`.
 - The token is only in the memory of the daemon and of the holder, and in the environment of the holder and of the command. No file has it: not the discovery files, not the session metadata and not the journal. Its `Debug` form does not show it.

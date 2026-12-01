@@ -11,6 +11,7 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
+use nomux_core::{installed_companion, program_in_path};
 use nomux_holder_protocol::SessionId;
 use nomux_holder_protocol::discovery::{
     AGENT_SOCKET_DIRECTORY, AGENT_SOCKET_FILE, DAEMON_SOCKET_FILE,
@@ -24,6 +25,10 @@ const SESSION_ID: &str = "NOMUX_SESSION_ID";
 const DAEMON_SOCKET: &str = "NOMUX_SOCK";
 /// The variable with the token of the session.
 const TOKEN: &str = "NOMUX_TOKEN";
+/// The variable with the path of the `nomux` program of this installation.
+const PROGRAM: &str = "NOMUX_BIN";
+const PROGRAM_NAME: &str = "nomux";
+const SEARCH_PATH: &str = "PATH";
 
 /// The terminal of a session is the terminal of nomux, which follows
 /// xterm, and not the terminal of a client.
@@ -80,6 +85,7 @@ impl CommandEnvironment {
         if !has_locale() {
             set.push(("LC_CTYPE", UTF8_CHARACTER_TYPE.into()));
         }
+        set.extend(program_variables());
         Self { set, remove: &[] }
     }
 
@@ -108,6 +114,25 @@ impl CommandEnvironment {
         command.env_remove(SessionToken::HOLDER_VARIABLE);
         command.envs(self.set);
     }
+}
+
+/// `NOMUX_BIN`, and `PATH` with the directory of the `nomux` program at its
+/// end if no `nomux` is in `PATH` yet: an installed `nomux` of the user stays
+/// the first. Nothing if this installation has no `nomux` program.
+fn program_variables() -> Vec<(&'static str, OsString)> {
+    let Some(program) = installed_companion(PROGRAM_NAME) else {
+        return Vec::new();
+    };
+    let mut variables = vec![(PROGRAM, program.clone().into_os_string())];
+    if program_in_path(PROGRAM_NAME).is_none()
+        && let (Some(directory), Some(search_path)) = (program.parent(), env::var_os(SEARCH_PATH))
+    {
+        let directories = env::split_paths(&search_path).chain([directory.to_path_buf()]);
+        if let Ok(joined) = env::join_paths(directories) {
+            variables.push((SEARCH_PATH, joined));
+        }
+    }
+    variables
 }
 
 /// `true` if a variable of the locale has a value. Without one, the C
