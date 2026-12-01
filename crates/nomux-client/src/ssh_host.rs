@@ -37,6 +37,9 @@ pub(crate) struct SshHost {
     target: SshTarget,
     environment: SshEnvironment,
     installation: Installation,
+    /// `true` if the client must use the installation as it is: a daemon
+    /// without a common protocol version is an error, not a replacement.
+    keep_installed: bool,
     /// The SSH connection. One task at a time connects again, thus a host
     /// that does not answer gets one connection attempt at a time.
     connection: Mutex<Arc<SshConnection>>,
@@ -47,12 +50,14 @@ impl SshHost {
         target: SshTarget,
         environment: SshEnvironment,
         installation: Installation,
+        keep_installed: bool,
         connection: SshConnection,
     ) -> Self {
         Self {
             target,
             environment,
             installation,
+            keep_installed,
             connection: Mutex::new(Arc::new(connection)),
         }
     }
@@ -68,13 +73,34 @@ impl SshHost {
     }
 
     pub(crate) async fn client(&self, kind: ClientKind) -> Result<Client, ClientError> {
+        self.client_of_policy(kind)
+            .await
+            .map_err(|error| self.keep_error(error))
+    }
+
+    /// The error for an installation that the client keeps: a daemon
+    /// without a common protocol version names the two versions.
+    fn keep_error(&self, error: ClientError) -> ClientError {
+        match error {
+            ClientError::VersionIncompatible(detail) if self.keep_installed => {
+                ClientError::IncompatibleInstallation {
+                    installed: self.installation.label.clone(),
+                    client: bootstrap::VERSION.to_owned(),
+                    detail,
+                }
+            }
+            error => error,
+        }
+    }
+
+    async fn client_of_policy(&self, kind: ClientKind) -> Result<Client, ClientError> {
         match self.running_client(kind).await {
             Ok(Some(client)) => Ok(client),
             Ok(None) => {
                 self.start_daemon("--detach").await?;
                 self.wait_for_daemon(kind, DaemonStart::New).await
             }
-            Err(ClientError::VersionIncompatible(_)) => {
+            Err(ClientError::VersionIncompatible(_)) if !self.keep_installed => {
                 self.start_daemon("--detach --replace").await?;
                 self.wait_for_daemon(kind, DaemonStart::Replacement).await
             }

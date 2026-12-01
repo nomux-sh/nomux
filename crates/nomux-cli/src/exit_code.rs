@@ -14,7 +14,9 @@ pub(crate) fn of_error(error: &ClientError) -> u8 {
         ClientError::NotFound(_) => NOT_FOUND,
         ClientError::Timeout(_) => TIMEOUT,
         ClientError::PermissionDenied(_) => NO_PERMISSION,
-        ClientError::VersionIncompatible(_) => VERSION_MISMATCH,
+        ClientError::VersionIncompatible(_) | ClientError::IncompatibleInstallation { .. } => {
+            VERSION_MISMATCH
+        }
         ClientError::DaemonNotRunning
         | ClientError::DaemonStart(_)
         | ClientError::Connection(_)

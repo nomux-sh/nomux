@@ -13,6 +13,8 @@
 //! - [`PendingHost`]: a remote host before any change. [`PendingHost::probe`]
 //!   shows what the host has ([`HostProbe`]), and [`PendingHost::install`]
 //!   installs the binaries and gives the [`Host`].
+//!   [`PendingHost::use_installed`] gives the [`Host`] with the version that
+//!   the host has, and writes nothing.
 //!   [`accept_host_key`] trusts the key of a host after the user compared
 //!   its fingerprint. See the example below.
 //! - [`Client`]: one connection to a daemon, with one method for each
@@ -84,7 +86,9 @@
 //! let probe = pending.probe(ClientKind::Desktop).await?;
 //! if !probe.nomux.has_label(&binaries.label()?) {
 //!     // Show `probe.nomux`: nomux is absent, or has other versions.
-//!     // Install only after the user agrees.
+//!     // Install only after the user agrees. To keep the installed version
+//!     // instead, call `pending.use_installed(label, kind)` with a label
+//!     // of `probe.nomux`.
 //! }
 //! let (host, _installation) = pending.install(&binaries, &|_step| {}).await?;
 //! let _client = host.client(ClientKind::Desktop).await?;
