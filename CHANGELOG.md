@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [git-cliff](https://git-cliff.org) writes this file from the commit subjects.
 To see the changes that are not in a version, run `git cliff --unreleased`.
 
+## [0.6.0] - 2026-12-01
+
+### Added
+
+- Answer the queries of a program in nomux-term
+- Let the holder answer the queries of a program
+- Install an extension from a release archive or its short form
+- List the worktrees of a project with their state and size
+- Clean the worktrees with a plan, a trash place and a restore
+- Run a session in a sandbox of file and network rules
+- Put the nomux program of the holder in the PATH of a session
+
+### Fixed
+
+- Accept a status report from the first instruction of a session
+- Allow the unused pressure constant on macOS
+- Update curve25519-dalek and sha2 for RUSTSEC-2026-0620
 ## [0.5.0] - 2026-11-26
 
 ### Added
