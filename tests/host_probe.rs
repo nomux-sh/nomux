@@ -237,7 +237,7 @@ fn host_files(home: &Path) -> BTreeMap<String, String> {
         for entry in fs::read_dir(directory).unwrap() {
             let path = entry.unwrap().path();
             let relative = path.strip_prefix(home).unwrap().display().to_string();
-            if relative == ".nomux/run" || relative == ".local" {
+            if relative == ".nomux/run" || relative == ".local" || relative == "Library" {
                 continue;
             }
             let metadata = fs::symlink_metadata(&path).unwrap();
