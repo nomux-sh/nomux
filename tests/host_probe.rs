@@ -45,7 +45,8 @@ async fn the_probe_of_a_host_without_nomux_writes_nothing_on_the_host() {
         .unwrap();
     let probe = pending.probe(ClientKind::Desktop).await.unwrap();
 
-    assert_eq!(probe.system, "Linux");
+    let system = if cfg!(target_os = "macos") { "Darwin" } else { "Linux" };
+    assert_eq!(probe.system, system);
     assert_eq!(probe.nomux, NomuxOnHost::Absent);
     assert!(!remote.host.home().join(".nomux").exists());
 }
