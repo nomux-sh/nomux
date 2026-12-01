@@ -74,7 +74,7 @@ Landlock permits paths and cannot take a part of a permitted directory away. Thu
 
 The rule applies only when the tool is the command of the session, not when a shell of the session starts it later: a sandbox cannot change after the start.
 
-**The environment.** The daemon passes its environment, as for each session ([daemon.md](daemon.md#environment-of-a-session)), with three changes: `NOMUX_SOCK` is the agent socket (see "Socket guard"), `TMPDIR` is the temporary directory of the session, and `SSH_AUTH_SOCK`, `GPG_AGENT_INFO`, `DBUS_SESSION_BUS_ADDRESS` and `DOCKER_HOST` are removed. A secret in another variable of the daemon reaches the command.
+**The environment.** The daemon passes its environment, as for each session ([daemon.md](daemon.md#environment-of-a-session), also the directory of `nomux` at the end of `PATH`, which the read rule of the binaries above permits), with three changes: `NOMUX_SOCK` is the agent socket (see "Socket guard"), `TMPDIR` is the temporary directory of the session, and `SSH_AUTH_SOCK`, `GPG_AGENT_INFO`, `DBUS_SESSION_BUS_ADDRESS` and `DOCKER_HOST` are removed. A secret in another variable of the daemon reaches the command.
 
 ## Socket guard
 

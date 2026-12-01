@@ -216,6 +216,7 @@ A service manager gives the daemon a small environment: launchd gives a job `PAT
 |---|---|
 | The daemon | Each variable of the environment of the daemon, except the variables of the next rows. The holder gets the environment of the daemon |
 | nomux, always | `TERM=xterm-256color`, `COLORTERM=truecolor`, and `NOMUX_SESSION_ID`, `NOMUX_SOCK` and `NOMUX_TOKEN` ([holder.md](holder.md#environment-of-the-command)). A value of the daemon is replaced |
+| nomux, if the installation has a `nomux` | `NOMUX_BIN`, the full path of the `nomux` program, and `PATH` with the directory of that program at its end, only if no `nomux` is in the `PATH` of the daemon ([holder.md](holder.md#environment-of-the-command)) |
 | nomux, if the daemon has no locale | `LC_CTYPE=C.UTF-8` on Linux, `LC_CTYPE=UTF-8` on macOS: a character set of UTF-8. Only if `LC_ALL`, `LC_CTYPE` and `LANG` have no value |
 | Never passed | `COLUMNS`, `LINES`, `TERM_PROGRAM` and `TERM_PROGRAM_VERSION`: they describe the terminal of the program that started the daemon |
 | The client | Nothing in this version. `Session.Create` has no field for the environment |

@@ -411,3 +411,22 @@ fn a_session_with_a_memory_limit_gets_the_limit_and_the_sandbox() {
         "a plan file stayed"
     );
 }
+
+#[test]
+fn a_sandboxed_session_without_nomux_in_its_path_runs_the_nomux_of_the_installation() {
+    let mut sandbox = Sandbox::new();
+    sandbox.set_variable("PATH", "/usr/bin:/bin");
+    fs::create_dir_all(sandbox.home().join("project/.git")).unwrap();
+    // The daemon starts now.
+    let _ = sandbox.sessions();
+    if !has_landlock(&sandbox) {
+        return;
+    }
+    let output = run_in_session(
+        &sandbox,
+        "project",
+        "nomux status set working; echo status=$?",
+    );
+
+    assert!(output.contains("status=0"), "{output}");
+}
