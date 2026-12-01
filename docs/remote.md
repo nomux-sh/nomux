@@ -212,7 +212,7 @@ OpenSSH sends no question by default. nomux does, because an attach must learn i
    4. It runs the new `nomuxd --version` on the host. Binaries for a different processor fail here.
    5. It renames the directory to `~/.nomux/bin/<label>`. The rename is the one step that makes the installation exist: a failure before it leaves no installation, and the client removes the temporary directory.
 
-A graphical client does these steps in two calls with a question between them. `PendingHost::connect` connects and writes nothing on the host. `PendingHost::probe` does the probe and gives the labels of the installations in `~/.nomux/bin` and the version of the daemon that runs, if there is one. `PendingHost::install` does the steps 2 and 3 and gives the `Host`. `Host::connect_ssh` is the three calls in one.
+A graphical client does these steps in two calls with a question between them. `PendingHost::connect` connects and writes nothing on the host. `PendingHost::probe` does the probe and gives the labels of the installations in `~/.nomux/bin` and the version of the daemon that runs, if there is one. `PendingHost::install` does the steps 2 and 3 and gives the `Host`. `Host::connect_ssh` is the three calls in one. `PendingHost::use_installed` is the way to keep the installed version: it takes one of the labels of the probe, writes nothing on the host, starts the daemon of that installation if none runs, and never replaces a daemon. If the protocol of the installation has no common version with the client, it fails with `ClientError::IncompatibleInstallation`, which names both versions.
 
 The client does not start the daemon in the bootstrap. The first request starts it: see "Daemon on the host".
 

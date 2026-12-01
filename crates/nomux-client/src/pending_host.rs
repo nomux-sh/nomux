@@ -3,7 +3,9 @@
 
 use nomux_transport::ssh::{SshConnection, SshEnvironment, SshError, SshTarget};
 
-use crate::bootstrap::{self, BinarySource, BootstrapStep, Installation, daemon_socket, probe};
+use crate::bootstrap::{
+    self, BinarySource, BootstrapStep, Installation, RemotePlatform, daemon_socket, probe,
+};
 use crate::host_probe::{HostProbe, NomuxOnHost};
 use crate::ssh_host::SshHost;
 use crate::{Client, ClientError, ClientKind, Host};
@@ -96,9 +98,49 @@ impl PendingHost {
             self.target,
             self.environment,
             installation.clone(),
+            false,
             self.connection,
         );
         Ok((Host::ssh(host), installation))
+    }
+
+    /// Uses the nomux that the host has in `~/.nomux/bin/<label>`, as it
+    /// is. The host gets no binary and keeps its version. `label` is one of
+    /// the labels that [`probe`](Self::probe) gave. The call starts the
+    /// daemon of that installation if none runs, and does the handshake with
+    /// the daemon. A daemon that runs is never replaced.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClientError::IncompatibleInstallation`] with both versions
+    /// if the daemon has no common protocol version with this client,
+    /// [`ClientError::Failed`] if the host has no installation with this
+    /// label, and the errors of [`Host::client`] for each other reason.
+    pub async fn use_installed(self, label: &str, kind: ClientKind) -> Result<Host, ClientError> {
+        let found = probe(&self.connection).await?;
+        if !found.has_installation(label) {
+            return Err(ClientError::Failed(format!(
+                "the host has no nomux {label} in ~/.nomux/bin"
+            )));
+        }
+        let platform = RemotePlatform::from_uname(&found.system, &found.machine)?;
+        let installation = Installation {
+            target: platform.target.to_owned(),
+            daemon_socket: daemon_socket(&found.home),
+            installed_now: false,
+            system: found.system,
+            machine: found.machine,
+            label: label.to_owned(),
+        };
+        let host = Host::ssh(SshHost::new(
+            self.target,
+            self.environment,
+            installation,
+            true,
+            self.connection,
+        ));
+        host.client(kind).await?;
+        Ok(host)
     }
 
     async fn daemon_version(

@@ -5,14 +5,21 @@
 //! A test that cannot start `sshd` writes `SKIPPED` and the reason to the
 //! standard error and passes.
 
+use std::collections::BTreeMap;
 use std::fs;
+use std::io::{BufRead, BufReader};
+use std::os::unix::fs::{MetadataExt, symlink};
+use std::path::Path;
+use std::process::{Command, Stdio};
 
 use nomux_client::{
     ClientError, ClientKind, NomuxOnHost, PendingHost, SshEnvironment, accept_host_key,
 };
-use nomux_end_to_end::{Impairment, RemoteHost, generate_key, public_key};
+use nomux_end_to_end::{Impairment, ProcessGuard, RemoteHost, binary, generate_key, public_key};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The label of an installation that is not the one of this client.
+const KEPT_LABEL: &str = "0.0.1-kept";
 /// A line that `ssh-keygen -H` made for the host `192.0.2.61`.
 const HASHED_LINE: &str = "|1|Mro6G1AXl+HitwBWwHyej6Scd98=|RMQw28Lxbz5jnalYvyarQ3+uH0w= \
      ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJG3OLmKvR+sGTLFUIGCan95CJPxX1xdaevc1zM4xZKU\n";
@@ -220,4 +227,120 @@ async fn a_changed_host_key_is_an_error_with_its_fields_and_is_never_accepted() 
         "{refused:?}"
     );
     assert_eq!(fs::read(remote.known_hosts_file()).unwrap(), before);
+}
+
+/// Each file below `home` except the runtime directory and the data
+/// directory of the daemon, with its mode and its content or its link
+/// target.
+fn host_files(home: &Path) -> BTreeMap<String, String> {
+    fn walk(directory: &Path, home: &Path, files: &mut BTreeMap<String, String>) {
+        for entry in fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            let relative = path.strip_prefix(home).unwrap().display().to_string();
+            if relative == ".nomux/run" || relative == ".local" {
+                continue;
+            }
+            let metadata = fs::symlink_metadata(&path).unwrap();
+            let content = if metadata.is_dir() {
+                walk(&path, home, files);
+                String::new()
+            } else if metadata.is_symlink() {
+                fs::read_link(&path).unwrap().display().to_string()
+            } else {
+                format!("{:?}", fs::read(&path).unwrap())
+            };
+            files.insert(relative, format!("{:o} {content}", metadata.mode()));
+        }
+    }
+    let mut files = BTreeMap::new();
+    walk(home, home, &mut files);
+    files
+}
+
+/// Adds a second installation, `KEPT_LABEL`, to the host.
+fn install_kept_label(remote: &RemoteHost) {
+    let directory = remote.host.home().join(".nomux/bin").join(KEPT_LABEL);
+    fs::create_dir_all(&directory).unwrap();
+    for name in ["nomux", "nomuxd", "nomux-holder"] {
+        symlink(binary(name), directory.join(name)).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn use_installed_starts_the_daemon_of_the_label_and_writes_no_file() {
+    let Some(remote) = RemoteHost::start() else {
+        return;
+    };
+    install_kept_label(&remote);
+    let before = host_files(remote.host.home());
+    let pending = PendingHost::connect(&remote.ssh_target(), &environment(&remote))
+        .await
+        .unwrap();
+
+    let host = pending
+        .use_installed(KEPT_LABEL, ClientKind::Desktop)
+        .await
+        .unwrap();
+
+    let mut client = host.client(ClientKind::Desktop).await.unwrap();
+    assert_eq!(client.host_info().await.unwrap().daemon_version, VERSION);
+    assert_eq!(host_files(remote.host.home()), before);
+    assert!(remote.host.home().join(".nomux/run/nomuxd.sock").exists());
+}
+
+#[tokio::test]
+async fn use_installed_with_an_unknown_label_fails_and_starts_no_daemon() {
+    let Some(remote) = RemoteHost::start() else {
+        return;
+    };
+    let pending = PendingHost::connect(&remote.ssh_target(), &environment(&remote))
+        .await
+        .unwrap();
+
+    let error = pending
+        .use_installed("9.9.9", ClientKind::Desktop)
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, ClientError::Failed(_)), "{error:?}");
+    assert!(!remote.host.home().join(".nomux/run").exists());
+}
+
+#[tokio::test]
+async fn an_installation_without_a_common_protocol_version_is_an_error_with_both_versions() {
+    let Some(remote) = RemoteHost::start() else {
+        return;
+    };
+    install_kept_label(&remote);
+    let mut old_daemon = ProcessGuard::spawn(
+        Command::new(env!("CARGO_BIN_EXE_nomux-test-incompatible-daemon"))
+            .env("HOME", remote.host.home())
+            .stdout(Stdio::piped()),
+    );
+    let mut ready = String::new();
+    BufReader::new(old_daemon.process().stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    assert_eq!(ready, "ready\n");
+    let before = host_files(remote.host.home());
+    let pending = PendingHost::connect(&remote.ssh_target(), &environment(&remote))
+        .await
+        .unwrap();
+
+    let error = pending
+        .use_installed(KEPT_LABEL, ClientKind::Desktop)
+        .await
+        .unwrap_err();
+
+    let ClientError::IncompatibleInstallation {
+        installed, client, ..
+    } = &error
+    else {
+        panic!("expected an incompatible installation: {error:?}");
+    };
+    assert_eq!(installed, KEPT_LABEL);
+    assert_eq!(client, VERSION);
+    assert_eq!(host_files(remote.host.home()), before);
+    // The daemon that runs is not replaced.
+    assert!(old_daemon.process().try_wait().unwrap().is_none());
 }

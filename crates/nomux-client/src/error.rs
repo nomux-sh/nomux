@@ -24,6 +24,17 @@ pub enum ClientError {
     Connection(io::Error),
     /// The client and the daemon have no common protocol version.
     VersionIncompatible(String),
+    /// The nomux that is installed on the host cannot work with this
+    /// client, and the client keeps the installation as it is.
+    IncompatibleInstallation {
+        /// The label of the installation that was chosen: its version.
+        installed: String,
+        /// The version of this client.
+        client: String,
+        /// The protocol versions of both sides, as the daemon of the host
+        /// answered them.
+        detail: String,
+    },
     /// The user does not have permission.
     PermissionDenied(String),
     /// The item that the request names does not exist.
@@ -157,6 +168,15 @@ impl fmt::Display for ClientError {
             | Self::NotFound(message)
             | Self::Timeout(message)
             | Self::Failed(message) => formatter.write_str(message),
+            Self::IncompatibleInstallation {
+                installed,
+                client,
+                detail,
+            } => write!(
+                formatter,
+                "nomux {installed} on the host does not work with nomux {client}, and the \
+                 installation stays as it is: {detail}"
+            ),
             Self::ExtensionAnswered(error) => error.fmt(formatter),
             Self::UnknownHostKey {
                 host,
