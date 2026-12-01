@@ -6,9 +6,12 @@ use std::sync::Arc;
 
 use std::path::PathBuf;
 
+use nomux_transport::ssh::SshEnvironment;
+
 use crate::bootstrap::{BinarySource, BootstrapStep, Installation, RemotePlatform};
 use crate::extension_archive::{ExtensionArchive, downloads_directory};
 use crate::local_host::LocalHost;
+use crate::pending_host::PendingHost;
 use crate::ssh_host::SshHost;
 use crate::terminal::{AttachOptions, Reattach, TerminalInput, TerminalOutput};
 use crate::{Client, ClientError, ClientKind};
@@ -56,7 +59,10 @@ impl Host {
     }
 
     /// Connects to a remote host through SSH and makes sure that the host
-    /// has the nomux binaries of the version of this client. `ssh_target`
+    /// has the nomux binaries of the version of this client. It is
+    /// [`PendingHost::connect`] and [`PendingHost::install`] in one call: a
+    /// client that asks the user before a change on the host calls them
+    /// one by one. `ssh_target`
     /// is `[user@]host`, `ssh://[user@]host[:port]` or a `Host` name of
     /// `~/.ssh/config`. `progress` gets each step that can take time.
     ///
@@ -74,11 +80,17 @@ impl Host {
         binaries: &BinarySource,
         progress: &(dyn Fn(BootstrapStep<'_>) + Send + Sync),
     ) -> Result<(Self, Installation), ClientError> {
-        let (host, installation) = SshHost::connect(ssh_target, binaries, progress).await?;
-        let host = Self {
+        let environment = SshEnvironment::of_process()?;
+        PendingHost::connect(ssh_target, &environment)
+            .await?
+            .install(binaries, progress)
+            .await
+    }
+
+    pub(crate) fn ssh(host: SshHost) -> Self {
+        Self {
             place: Place::Ssh(Arc::new(host)),
-        };
-        Ok((host, installation))
+        }
     }
 
     /// The release target of the host, for example

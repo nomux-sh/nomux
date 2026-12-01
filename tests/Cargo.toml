@@ -112,6 +112,10 @@ name = "extensions"
 path = "extensions.rs"
 
 [[test]]
+name = "host_probe"
+path = "host_probe.rs"
+
+[[test]]
 name = "hibernation"
 path = "hibernation.rs"
 

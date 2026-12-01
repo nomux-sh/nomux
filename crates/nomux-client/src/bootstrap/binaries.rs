@@ -51,8 +51,14 @@ impl BinarySource {
     }
 
     /// The name of the installation directory in `~/.nomux/bin` on a host
-    /// for the binaries of this source.
-    pub(crate) fn label(&self) -> Result<String, ClientError> {
+    /// for the binaries of this source: the version of this client, and a
+    /// checksum if the binaries are not from a release.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the directory of a [`Directory`](Self::Directory)
+    /// source has no usable binaries.
+    pub fn label(&self) -> Result<String, ClientError> {
         match self {
             Self::Release(_) => Ok(VERSION.to_owned()),
             Self::Directory(directory) => Ok(read_directory(directory)?.label()),

@@ -74,6 +74,16 @@ pub enum SshError {
         /// The line of the file.
         line: usize,
     },
+    /// The key that the host sends has a different fingerprint from the one
+    /// that the user accepted.
+    HostKeyMismatch {
+        /// The host as the files of known hosts name it.
+        host: String,
+        /// The fingerprint that the user accepted.
+        given: String,
+        /// The SHA-256 fingerprint of the key that the host sent.
+        offered: String,
+    },
     /// A file of known hosts marks the key of the host as revoked.
     RevokedHostKey {
         /// The host as the files of known hosts name it.
@@ -189,6 +199,15 @@ impl fmt::Display for SshError {
                  new key, remove the old one with `ssh-keygen -R '{host}' -f '{}'`",
                 file.display(),
                 file.display()
+            ),
+            Self::HostKeyMismatch {
+                host,
+                given,
+                offered,
+            } => write!(
+                formatter,
+                "the host key of {host} has the fingerprint {offered}, not {given}. nomux did \
+                 not add the key"
             ),
             Self::RevokedHostKey { host, file, line } => write!(
                 formatter,

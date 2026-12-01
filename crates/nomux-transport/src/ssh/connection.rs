@@ -18,7 +18,7 @@ use tokio::time::timeout;
 
 use super::authentication::authenticate;
 use super::config::{self, HostSettings};
-use super::host_key_check::HostKeyCheck;
+use super::host_key_check::{HostKeyCheck, HostKeyOffer, OfferCell};
 use super::known_hosts::{KnownHosts, host_label};
 use super::{SshEnvironment, SshError, SshTarget};
 use crate::EnvelopeStream;
@@ -62,7 +62,31 @@ impl SshConnection {
         target: &SshTarget,
         environment: &SshEnvironment,
     ) -> Result<Self, SshError> {
-        connect_through(target, None, environment, 0).await
+        connect_through(target, None, environment, 0, None).await
+    }
+
+    /// Connects to `target` as far as the host key and gives the key that
+    /// the host sends, with the verdict of the files of known hosts. The
+    /// connection ends there: no user is authenticated, and no file is
+    /// written. A jump host of `target` is checked and authenticated as
+    /// for [`connect`](Self::connect).
+    ///
+    /// # Errors
+    ///
+    /// Returns the reason if the configuration, the network or a jump host
+    /// does not permit to get the key.
+    pub async fn offered_host_key(
+        target: &SshTarget,
+        environment: &SshEnvironment,
+    ) -> Result<HostKeyOffer, SshError> {
+        let offer = OfferCell::default();
+        let result = connect_through(target, None, environment, 0, Some(Arc::clone(&offer))).await;
+        match offer.get() {
+            Some(offer) => Ok(offer.clone()),
+            None => Err(result
+                .err()
+                .unwrap_or_else(|| SshError::Protocol("the host sent no host key".to_owned()))),
+        }
     }
 
     /// `user@host port n`, for a message.
@@ -124,6 +148,7 @@ fn connect_through<'a>(
     jump_hosts: Option<&'a [SshTarget]>,
     environment: &'a SshEnvironment,
     depth: usize,
+    offer: Option<OfferCell>,
 ) -> Connecting<'a> {
     Box::pin(async move {
         if depth > MAX_JUMP_HOSTS {
@@ -145,6 +170,7 @@ fn connect_through<'a>(
             new_keys_file: settings.user_known_hosts_files.first().cloned(),
             target: target.clone(),
             accepted: Arc::clone(&accepted),
+            offer,
         };
 
         let start = async {
@@ -156,7 +182,7 @@ fn connect_through<'a>(
                 }
                 Some((last, earlier)) => {
                     let jump_host =
-                        connect_through(last, Some(earlier), environment, depth + 1).await?;
+                        connect_through(last, Some(earlier), environment, depth + 1, None).await?;
                     let stream = jump_host.open_tcp(&settings).await?;
                     let session = client::connect_stream(configuration, stream, check).await?;
                     (session, Some(Box::new(jump_host)))

@@ -17,6 +17,7 @@
 //! and the module has no password. It never asks the host for agent
 //! forwarding.
 
+mod accept_host_key;
 mod authentication;
 pub mod config;
 mod connection;
@@ -28,8 +29,10 @@ mod pattern;
 mod remote_command;
 mod target;
 
+pub use self::accept_host_key::accept_host_key;
 pub use self::connection::SshConnection;
 pub use self::environment::SshEnvironment;
 pub use self::error::SshError;
+pub use self::host_key_check::HostKeyOffer;
 pub use self::remote_command::CommandOutput;
 pub use self::target::SshTarget;
