@@ -118,6 +118,15 @@ nomux: the host key of vps.example.com is not known. The host sent the ssh-ed255
 
 The command makes `ssh` show the key of the same type. Compare the two fingerprints with the fingerprint that the administrator of the host gives.
 
+A graphical client gets the same facts as fields of `ClientError::UnknownHostKey` (the host, the key type, the fingerprint and the command) and of `ClientError::ChangedHostKey` (the host, the key type, the fingerprint, the file and the line). The text of the error is the text above.
+
+**Accept a key.** After the user compared the fingerprint, `accept_host_key(target, environment, fingerprint)` connects as far as the host key and does nothing on the host. These rules apply:
+
+- The key that the host sends now must have the fingerprint that the caller gives. If not, the call fails and no file changes.
+- The call adds one line to the first file of known hosts of the user. The line is hashed if the last line of the file is hashed. The call never removes or replaces a line, and it does not change `StrictHostKeyChecking`.
+- A changed key is never accepted: the call fails with `ClientError::ChangedHostKey`. A revoked key fails too.
+- If a file already trusts the key, nothing changes.
+
 **A key that changed.**
 
 ```
@@ -185,7 +194,7 @@ OpenSSH sends no question by default. nomux does, because an attach must learn i
 
 `nomux host add` and each command with `--host` do these steps on the SSH connection:
 
-1. **Probe.** One command gives the output of `uname -s` and `uname -m`, the home directory of the user, and whether `~/.nomux/bin/<label>` has the three binaries.
+1. **Probe.** One command gives the output of `uname -s` and `uname -m`, the home directory of the user, and the directories of `~/.nomux/bin` that have the three binaries. The command writes nothing.
 2. **Target.** The client finds the release target of the host:
 
    | `uname -s` | `uname -m` | Target |
@@ -202,6 +211,8 @@ OpenSSH sends no question by default. nomux does, because an attach must learn i
    3. It compares the SHA-256 checksum of each file on the host with its own. The host makes the checksums with `sha256sum` or `shasum`. A host that has none of them sends the files back, and the client makes the checksums.
    4. It runs the new `nomuxd --version` on the host. Binaries for a different processor fail here.
    5. It renames the directory to `~/.nomux/bin/<label>`. The rename is the one step that makes the installation exist: a failure before it leaves no installation, and the client removes the temporary directory.
+
+A graphical client does these steps in two calls with a question between them. `PendingHost::connect` connects and writes nothing on the host. `PendingHost::probe` does the probe and gives the labels of the installations in `~/.nomux/bin` and the version of the daemon that runs, if there is one. `PendingHost::install` does the steps 2 and 3 and gives the `Host`. `Host::connect_ssh` is the three calls in one.
 
 The client does not start the daemon in the bootstrap. The first request starts it: see "Daemon on the host".
 
@@ -335,6 +346,7 @@ Measured on Linux x86-64 with the release profile. The SSH server is `sshd` of O
 - `crates/nomux-transport/src/ssh`: the reader of `~/.ssh/config`, the patterns, the tokens, the files of known hosts with hashed names, and the SSH destination.
 - `crates/nomux-client/src`: the probe, the release target, the checksums, the permissions rule of `host doctor`, and the pauses of the reconnect.
 - `tests/remote_host.rs`: the full path with an `sshd` that the test starts. [tests/README.md](../tests/README.md) has the list.
+- `tests/host_probe.rs`: the probe, the host key errors and `accept_host_key` of the client library with an `sshd` that the test starts.
 
 ## Open points for the next versions
 

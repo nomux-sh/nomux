@@ -72,7 +72,7 @@ pub async fn check_host(
             return checks;
         }
     };
-    let probe = match probe(&connection, &label).await {
+    let probe = match probe(&connection).await {
         Ok(probe) => probe,
         Err(error) => {
             checks.push(HostCheck::of("platform", Err(error.to_string())));
@@ -84,7 +84,7 @@ pub async fn check_host(
         .map_err(|error| error.to_string());
     checks.push(HostCheck::of("platform", platform));
 
-    let installed = if probe.installed {
+    let installed = if probe.has_installation(&label) {
         Ok(format!("nomux {VERSION} is in ~/.nomux/bin/{label}"))
     } else {
         Err(format!(

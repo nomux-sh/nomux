@@ -19,6 +19,8 @@ pub(crate) fn of_error(error: &ClientError) -> u8 {
         | ClientError::DaemonStart(_)
         | ClientError::Connection(_)
         | ClientError::Failed(_)
+        | ClientError::UnknownHostKey { .. }
+        | ClientError::ChangedHostKey { .. }
         | ClientError::AmbiguousTarget { .. } => ERROR,
         ClientError::ExtensionAnswered(error) => match error.code {
             ExtensionErrorCode::NotFound => NOT_FOUND,

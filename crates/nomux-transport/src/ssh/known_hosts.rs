@@ -11,11 +11,18 @@ use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use hmac::{Hmac, KeyInit, Mac};
+use sha1::Sha1;
+
 use self::entry::{Entry, Marker};
 
 const DEFAULT_PORT: u16 = 22;
 const OWNER_ONLY_DIRECTORY: u32 = 0o700;
 const OWNER_READ_WRITE: u32 = 0o600;
+/// The size of the salt of a hashed name, as OpenSSH makes it.
+const SALT_SIZE: usize = 20;
 
 /// The name of a host in a file of known hosts: the host name, or
 /// `[host]:port` if the port is not 22.
@@ -130,9 +137,49 @@ impl KnownHosts {
     }
 }
 
+/// Returns `true` if the last line of `file` with a key hides its host
+/// name. A file that does not exist, or has no line with a key, gives
+/// `false`.
+///
+/// # Errors
+///
+/// Returns an error if the file exists and cannot be read.
+pub fn names_are_hashed(file: &Path) -> io::Result<bool> {
+    let text = match fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let last = text
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| Entry::parse(line, index + 1))
+        .last();
+    Ok(last.is_some_and(|entry| entry.is_hashed()))
+}
+
+/// The hidden form of the name of a host, for a line of a file of known
+/// hosts: `|1|<salt>|<hash>`, as `ssh-keygen -H` writes it.
+///
+/// # Errors
+///
+/// Returns an error if the system gives no random bytes for the salt.
+pub fn hashed_host_name(host: &str) -> io::Result<String> {
+    let mut salt = [0; SALT_SIZE];
+    getrandom::fill(&mut salt).map_err(io::Error::other)?;
+    let mut mac = Hmac::<Sha1>::new_from_slice(&salt).map_err(io::Error::other)?;
+    mac.update(host.as_bytes());
+    Ok(format!(
+        "|1|{}|{}",
+        STANDARD.encode(salt),
+        STANDARD.encode(mac.finalize().into_bytes())
+    ))
+}
+
 /// Adds the key of `host` to `file`: one line with the host name, the key
 /// type and the key in base64. Makes the file, with access only for the
-/// user, if it does not exist.
+/// user, if it does not exist. `host` is written as it is: a plain name, or
+/// the result of [`hashed_host_name`].
 ///
 /// # Errors
 ///
@@ -163,10 +210,7 @@ mod tests {
     const ED25519_B: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIA6rWI3G1sz07DnfFlrouTcysQlj2P+jpNSOEWD9OJ3X";
 
     fn decode(key: &str) -> Vec<u8> {
-        use base64::Engine;
-        base64::engine::general_purpose::STANDARD
-            .decode(key)
-            .unwrap()
+        STANDARD.decode(key).unwrap()
     }
 
     fn known_hosts(text: &str) -> (tempfile::TempDir, KnownHosts) {
@@ -265,5 +309,28 @@ mod tests {
             HostKeyVerdict::Trusted
         );
         assert_eq!(fs::read_to_string(&file).unwrap().lines().count(), 2);
+    }
+
+    #[test]
+    fn a_hashed_name_is_for_its_host_and_the_form_of_the_last_line_is_found() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("known_hosts");
+        assert!(!names_are_hashed(&file).unwrap());
+
+        let name = hashed_host_name("vps.example.com").unwrap();
+        add_host_key(&file, "plain.example.com", "ssh-ed25519", ED25519_B).unwrap();
+        assert!(!names_are_hashed(&file).unwrap());
+        add_host_key(&file, &name, "ssh-ed25519", ED25519_A).unwrap();
+        assert!(names_are_hashed(&file).unwrap());
+
+        let hosts = KnownHosts::load(std::slice::from_ref(&file)).unwrap();
+        assert_eq!(
+            hosts.check("vps.example.com", "ssh-ed25519", &decode(ED25519_A)),
+            HostKeyVerdict::Trusted
+        );
+        assert_eq!(
+            hosts.check("other.example.com", "ssh-ed25519", &decode(ED25519_A)),
+            HostKeyVerdict::Unknown
+        );
     }
 }

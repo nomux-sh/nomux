@@ -10,6 +10,11 @@
 //!   connections to the daemon of the host and starts the daemon. For a
 //!   remote host it also installs the nomux binaries: [`BinarySource`],
 //!   [`Installation`] and [`BootstrapStep`].
+//! - [`PendingHost`]: a remote host before any change. [`PendingHost::probe`]
+//!   shows what the host has ([`HostProbe`]), and [`PendingHost::install`]
+//!   installs the binaries and gives the [`Host`].
+//!   [`accept_host_key`] trusts the key of a host after the user compared
+//!   its fingerprint. See the example below.
 //! - [`Client`]: one connection to a daemon, with one method for each
 //!   request.
 //! - [`Host::attach`]: the terminal of a session. [`TerminalOutput`] gives
@@ -57,6 +62,36 @@
 //!   [`RestorePolicy`], [`NewSession`], [`WindowSize`] and [`HostInfo`]: the
 //!   data of the requests and the responses.
 //!
+//! # Example: a remote host with the consent of the user
+//!
+//! ```no_run
+//! use nomux_client::{
+//!     BinarySource, ClientError, ClientKind, PendingHost, SshEnvironment, accept_host_key,
+//! };
+//!
+//! # async fn flow() -> Result<(), ClientError> {
+//! let target = "deploy@vps.example.com";
+//! let environment = SshEnvironment::of_process()?;
+//! let pending = match PendingHost::connect(target, &environment).await {
+//!     Err(ClientError::UnknownHostKey { fingerprint, .. }) => {
+//!         // Show the fingerprint. The user compares it, then agrees.
+//!         accept_host_key(target, &environment, &fingerprint).await?;
+//!         PendingHost::connect(target, &environment).await?
+//!     }
+//!     other => other?,
+//! };
+//! let binaries = BinarySource::from_environment();
+//! let probe = pending.probe(ClientKind::Desktop).await?;
+//! if !probe.nomux.has_label(&binaries.label()?) {
+//!     // Show `probe.nomux`: nomux is absent, or has other versions.
+//!     // Install only after the user agrees.
+//! }
+//! let (host, _installation) = pending.install(&binaries, &|_step| {}).await?;
+//! let _client = host.client(ClientKind::Desktop).await?;
+//! # Ok(())
+//! # }
+//! ```
+//!
 //! # Boundaries
 //!
 //! - This crate has no user interface and reads no command line. It does
@@ -89,7 +124,10 @@ mod hook_requests;
 mod hooks;
 mod host;
 mod host_info;
+mod host_key;
+mod host_probe;
 mod local_host;
+mod pending_host;
 mod reconnect;
 mod scrollback;
 mod session;
@@ -130,9 +168,13 @@ pub use hooks::{
 };
 pub use host::{Host, StagedPackage};
 pub use host_info::{HostInfo, MemoryLimitSupport, SandboxSupport};
+pub use host_key::accept_host_key;
+pub use host_probe::{HostProbe, NomuxOnHost};
 pub use nomux_core::configuration::RestorePolicy;
 pub use nomux_core::workspace_tree::{Node, NodeKind, TreeError, WorkspaceTree};
 pub use nomux_term::QueryFilter;
+pub use nomux_transport::ssh::SshEnvironment;
+pub use pending_host::PendingHost;
 pub use scrollback::{CaptureRange, CapturedOutput};
 pub use session::{
     ExitStatus, NewSession, SandboxState, Session, SessionExit, SessionSandbox, SessionState,

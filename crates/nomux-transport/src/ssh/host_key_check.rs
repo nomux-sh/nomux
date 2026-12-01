@@ -12,6 +12,27 @@ use super::config::StrictHostKeyChecking;
 use super::known_hosts::{HostKeyVerdict, KnownHosts, add_host_key};
 use super::{SshError, SshTarget};
 
+/// The host key that a host sent, and what the files of known hosts say
+/// about it. The connection that got it ended before the authentication.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostKeyOffer {
+    /// The host as the files of known hosts name it.
+    pub host: String,
+    /// The key type, for example `ssh-ed25519`.
+    pub key_type: String,
+    /// The SHA-256 fingerprint of the key.
+    pub fingerprint: String,
+    /// The key in base64, as a file of known hosts has it.
+    pub key_base64: String,
+    /// What the files of known hosts say about the key.
+    pub verdict: HostKeyVerdict,
+    /// The file that gets a new key: the first file of the user.
+    pub known_hosts_file: Option<PathBuf>,
+}
+
+/// The cell in which a check that only reads the key puts it.
+pub(super) type OfferCell = Arc<OnceLock<HostKeyOffer>>;
+
 /// Checks the host key of one connection against the files of known hosts.
 /// The connection continues only with a key that is trusted.
 #[derive(Debug)]
@@ -27,6 +48,9 @@ pub(super) struct HostKeyCheck {
     pub(super) target: SshTarget,
     /// The type and the fingerprint of the key that was accepted.
     pub(super) accepted: Arc<OnceLock<String>>,
+    /// If set, the check gives the key to this cell and ends the
+    /// connection, whatever the verdict is.
+    pub(super) offer: Option<OfferCell>,
 }
 
 impl Handler for HostKeyCheck {
@@ -54,6 +78,19 @@ impl HostKeyCheck {
         let verdict = self
             .known_hosts
             .check(&self.host, &key_type, &key.public_key_bytes());
+        if let Some(offer) = &self.offer {
+            let _ = offer.set(HostKeyOffer {
+                host: self.host.clone(),
+                key_type,
+                fingerprint,
+                key_base64: key.public_key_base64(),
+                verdict,
+                known_hosts_file: self.new_keys_file.clone(),
+            });
+            return Err(SshError::Protocol(
+                "the connection ended after the host key".to_owned(),
+            ));
+        }
         match verdict {
             HostKeyVerdict::Trusted => {}
             HostKeyVerdict::Unknown if self.rule == StrictHostKeyChecking::Strict => {

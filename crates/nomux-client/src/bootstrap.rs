@@ -93,9 +93,10 @@ pub(crate) async fn ensure_installed(
             (VERSION.to_owned(), Pending::Download(releases_url))
         }
     };
-    let probe = probe(connection, &label).await?;
+    let probe = probe(connection).await?;
     let platform = RemotePlatform::from_uname(&probe.system, &probe.machine)?;
-    if !probe.installed {
+    let installed = probe.has_installation(&label);
+    if !installed {
         let binaries = match pending {
             Pending::Ready(binaries) => binaries,
             Pending::Download(releases_url) => {
@@ -111,7 +112,7 @@ pub(crate) async fn ensure_installed(
     Ok(Installation {
         target: platform.target.to_owned(),
         daemon_socket: daemon_socket(&probe.home),
-        installed_now: !probe.installed,
+        installed_now: !installed,
         system: probe.system,
         machine: probe.machine,
         label,

@@ -10,7 +10,7 @@ use nomux_transport::ssh::{SshConnection, SshEnvironment, SshError, SshTarget};
 use tokio::sync::Mutex;
 use tokio::time::{Instant, sleep};
 
-use crate::bootstrap::{self, BinarySource, BootstrapStep, Installation, remote_shell};
+use crate::bootstrap::{self, Installation, remote_shell};
 use crate::extension_archive::ExtensionArchive;
 use crate::{Client, ClientError, ClientKind};
 
@@ -43,22 +43,18 @@ pub(crate) struct SshHost {
 }
 
 impl SshHost {
-    pub(crate) async fn connect(
-        ssh_target: &str,
-        binaries: &BinarySource,
-        progress: &(dyn Fn(BootstrapStep<'_>) + Send + Sync),
-    ) -> Result<(Self, Installation), ClientError> {
-        let target: SshTarget = ssh_target.parse()?;
-        let environment = SshEnvironment::of_process()?;
-        let connection = SshConnection::connect(&target, &environment).await?;
-        let installation = bootstrap::ensure_installed(&connection, binaries, progress).await?;
-        let host = Self {
+    pub(crate) fn new(
+        target: SshTarget,
+        environment: SshEnvironment,
+        installation: Installation,
+        connection: SshConnection,
+    ) -> Self {
+        Self {
             target,
             environment,
-            installation: installation.clone(),
+            installation,
             connection: Mutex::new(Arc::new(connection)),
-        };
-        Ok((host, installation))
+        }
     }
 
     pub(crate) async fn running_client(

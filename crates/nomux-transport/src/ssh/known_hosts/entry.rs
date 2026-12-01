@@ -69,6 +69,11 @@ impl Entry {
         })
     }
 
+    /// Returns `true` if the host name of the line is hidden.
+    pub(super) fn is_hashed(&self) -> bool {
+        matches!(self.hosts, Hosts::Hashed { .. })
+    }
+
     /// Returns `true` if the line is for `host`.
     pub(super) fn names(&self, host: &str) -> bool {
         match &self.hosts {

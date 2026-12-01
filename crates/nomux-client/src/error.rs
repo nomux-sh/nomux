@@ -3,6 +3,7 @@
 use std::error::Error;
 use std::fmt;
 use std::io;
+use std::path::PathBuf;
 
 use nomux_core::configuration::ConfigurationError;
 use nomux_proto::wire::v1 as wire;
@@ -33,6 +34,33 @@ pub enum ClientError {
     Failed(String),
     /// A method of an extension answered a call with an error.
     ExtensionAnswered(ExtensionCallError),
+    /// No file of known hosts has a key for the host. The caller can show
+    /// the fingerprint and, after the user agreed, call
+    /// [`accept_host_key`](crate::accept_host_key).
+    UnknownHostKey {
+        /// The host as the files of known hosts name it.
+        host: String,
+        /// The key type, for example `ssh-ed25519`.
+        key_type: String,
+        /// The SHA-256 fingerprint of the key that the host sent.
+        fingerprint: String,
+        /// The OpenSSH command that shows the key and adds it.
+        accept_command: String,
+    },
+    /// A file of known hosts has a different key for the host. No call of
+    /// this library accepts the new key.
+    ChangedHostKey {
+        /// The host as the files of known hosts name it.
+        host: String,
+        /// The key type.
+        key_type: String,
+        /// The SHA-256 fingerprint of the key that the host sent.
+        fingerprint: String,
+        /// The file with the different key.
+        file: PathBuf,
+        /// The line of the file.
+        line: usize,
+    },
     /// The target names more than one session: the identifier or the name
     /// of each candidate starts with it.
     AmbiguousTarget {
@@ -61,6 +89,30 @@ impl From<SshError> for ClientError {
         match error {
             SshError::SocketUnavailable => Self::DaemonNotRunning,
             SshError::Authentication { .. } => Self::PermissionDenied(error.to_string()),
+            SshError::UnknownHostKey {
+                host,
+                key_type,
+                fingerprint,
+                accept_command,
+            } => Self::UnknownHostKey {
+                host,
+                key_type,
+                fingerprint,
+                accept_command,
+            },
+            SshError::ChangedHostKey {
+                host,
+                key_type,
+                fingerprint,
+                file,
+                line,
+            } => Self::ChangedHostKey {
+                host,
+                key_type,
+                fingerprint,
+                file,
+                line,
+            },
             error if error.is_connection_failure() => {
                 Self::Connection(io::Error::new(io::ErrorKind::NotConnected, error))
             }
@@ -106,6 +158,32 @@ impl fmt::Display for ClientError {
             | Self::Timeout(message)
             | Self::Failed(message) => formatter.write_str(message),
             Self::ExtensionAnswered(error) => error.fmt(formatter),
+            Self::UnknownHostKey {
+                host,
+                key_type,
+                fingerprint,
+                accept_command,
+            } => SshError::UnknownHostKey {
+                host: host.clone(),
+                key_type: key_type.clone(),
+                fingerprint: fingerprint.clone(),
+                accept_command: accept_command.clone(),
+            }
+            .fmt(formatter),
+            Self::ChangedHostKey {
+                host,
+                key_type,
+                fingerprint,
+                file,
+                line,
+            } => SshError::ChangedHostKey {
+                host: host.clone(),
+                key_type: key_type.clone(),
+                fingerprint: fingerprint.clone(),
+                file: file.clone(),
+                line: *line,
+            }
+            .fmt(formatter),
             Self::AmbiguousTarget { target, candidates } => {
                 write!(
                     formatter,
